@@ -1,0 +1,15 @@
+# Goal|Experience|Environment|Session time|TemplateId  (* = any)
+Weight Loss|Beginner|Home|*|T01
+Weight Loss|Beginner|Gym|*|T02
+Weight Loss|Intermediate|*|*|T03
+Weight Loss|Advanced|*|*|T04
+Weight Loss|Advanced|*|Short|T05
+Muscle Gain|Beginner|*|*|T06
+Muscle Gain|Intermediate|Home|*|T07
+Muscle Gain|Intermediate|Gym|*|T08
+Muscle Gain|Advanced|Home|*|T09
+Muscle Gain|Advanced|Gym|*|T10
+Maintenance|Beginner|*|*|T11
+Maintenance|Intermediate|*|*|T12
+Maintenance|Advanced|*|*|T12
+*|*|*|*|T12

@@ -1,0 +1,7 @@
+# build output
+build/
+*.exe
+*.o
+# per-user data created at runtime (accounts, profiles, history)
+data/users/*
+!data/users/.gitkeep

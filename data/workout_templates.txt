@@ -1,0 +1,13 @@
+# id|name|description|sessions per week|exercise;exercise;...
+T01|Beginner Fat Burn (Home)|Gentle cardio and bodyweight moves that need no equipment.|3|Brisk walk or march in place 20 min;Bodyweight squats 3x12;Wall or knee push-ups 3x10;Glute bridges 3x12;Plank 3x20 sec
+T02|Beginner Fat Burn (Gym)|Machine-based circuit that is easy to learn and burns calories.|3|Treadmill incline walk 20 min;Leg press 3x12;Seated row machine 3x12;Chest press machine 3x12;Bike 10 min
+T03|Fat Burn Circuit|Fast circuits that mix strength and cardio to raise your heart rate.|4|Jump rope 3x1 min;Goblet squats 4x12;Push-ups 4x12;Dumbbell rows 4x12;Mountain climbers 3x30 sec
+T04|Advanced Fat Loss Split|Heavy lifting plus intervals for experienced trainees.|5|Sprint intervals 10x30 sec;Barbell squats 4x8;Deadlifts 4x6;Pull-ups 4 to failure;Burpees 4x12
+T05|Express HIIT|Short, intense intervals for people with limited time.|4|Burpees 4x30 sec;Jump squats 4x30 sec;High knees 4x30 sec;Push-up to plank 4x30 sec;Rest 20 sec between rounds
+T06|Beginner Full Body Strength|Learn the basic lifts three days a week.|3|Goblet squats 3x10;Dumbbell bench press or push-ups 3x10;Dumbbell rows 3x10;Overhead press 3x10;Plank 3x30 sec
+T07|Home Muscle Builder|Progressive bodyweight and band work to build muscle at home.|4|Push-up variations 4x15;Pike push-ups 3x10;Split squats 4x10;Resistance band rows 4x12;Leg raises 3x15
+T08|Gym Push / Pull / Legs|Classic split for steady muscle growth.|5|Bench press 4x8;Overhead press 3x10;Lat pulldown 4x10;Barbell row 4x8;Squats 4x8
+T09|Advanced Home Calisthenics|Skill and strength progressions using only your bodyweight.|5|Archer push-ups 4x8;Pistol squat progressions 4x6;Pull-ups 4x8;Dips 4x10;L-sit holds 4x15 sec
+T10|Advanced Gym Hypertrophy|High-volume split for experienced lifters.|6|Heavy squats 5x5;Deadlifts 4x5;Weighted pull-ups 4x8;Incline bench press 4x8;Cable flies 3x12
+T11|Beginner Maintenance|Light routine to stay active and consistent.|3|Brisk walk 30 min;Bodyweight squats 2x12;Push-ups 2x10;Stretching 10 min
+T12|Balanced Maintenance|Even mix of cardio, strength and mobility.|4|Jog or cycle 25 min;Full body strength circuit 3 rounds;Core work 10 min;Mobility 10 min

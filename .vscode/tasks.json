@@ -1,0 +1,21 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Build FitTrack",
+      "type": "shell",
+      "command": "cmd",
+      "args": ["/c", "build.bat"],
+      "group": { "kind": "build", "isDefault": true },
+      "problemMatcher": ["$gcc"]
+    },
+    {
+      "label": "Run FitTrack",
+      "type": "shell",
+      "command": "cmd",
+      "args": ["/c", "start", "", "FitTrack.exe"],
+      "dependsOn": "Build FitTrack",
+      "problemMatcher": []
+    }
+  ]
+}
