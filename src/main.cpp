@@ -1,10 +1,9 @@
 // FitTrack - Member 1: Intelligent Fitness Recommendation Manager
-// Win32 GUI entry point: window, painting, owner-drawn buttons and page navigation.
+// Win32 entry point: window, sidebar, painting, owner-drawn buttons and navigation.
 #include <windows.h>
 #ifndef CLEARTYPE_QUALITY
 #define CLEARTYPE_QUALITY 5
 #endif
-#include <cstring>
 #include <string>
 
 #include "gui/App.h"
@@ -18,12 +17,33 @@
 using namespace ft;
 
 static App* g_app = nullptr;
-static HBRUSH g_bgBrush = nullptr, g_whiteBrush = nullptr;
-static const int kClientW = 1000, kClientH = 680, kHeaderH = 70;
+static HBRUSH g_whiteBrush = nullptr;
 
 static HFONT makeFont(int height, bool bold) {
     return CreateFontA(height, 0, 0, 0, bold ? FW_BOLD : FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
                        OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, "Segoe UI");
+}
+
+// ---------------- sidebar ----------------
+static void paintSidebar(HDC dc) {
+    using namespace layout;
+    RECT side = {0, 0, SIDE, H};
+    ui::fillSolid(dc, side, theme::HEADER);
+    ui::circle(dc, 20, H - 10, 120, ui::mix(theme::HEADER, theme::LIME, 0.05), ui::mix(theme::HEADER, theme::LIME, 0.05));
+    ui::fillSolid(dc, RECT{SIDE - 1, 0, SIDE, H}, theme::HEADER);
+
+    RECT logo = {24, 24, 62, 62};
+    ui::fillRound(dc, logo, 14, theme::LIME, theme::LIME);
+    ui::drawText(dc, "F", logo, g_app->fontBig, theme::HEADER, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+    ui::drawLine(dc, "FitTrack", 74, 26, g_app->fontTitle, theme::WHITE);
+    ui::drawLine(dc, "MENU", 28, 84, g_app->fontCaption, ui::mix(theme::HEADER, theme::LIME, 0.6));
+
+    // signed-in user chip
+    std::string initial = g_app->user.empty() ? "?" : std::string(1, (char)toupper((unsigned char)g_app->user[0]));
+    ui::badge(dc, 48, H - 138, 22, theme::LIME, initial, g_app->fontBig, theme::HEADER);
+    RECT nm = {82, H - 150, SIDE - 14, H - 130};
+    ui::drawText(dc, g_app->user, nm, g_app->fontBold, theme::WHITE, DT_LEFT | DT_SINGLELINE | DT_END_ELLIPSIS);
+    ui::drawLine(dc, "Signed in", 82, H - 128, g_app->fontCaption, theme::SOFT_WHITE);
 }
 
 static void paintWindow(HWND hwnd) {
@@ -35,22 +55,11 @@ static void paintWindow(HWND hwnd) {
     HBITMAP bmp = CreateCompatibleBitmap(hdc, rc.right, rc.bottom);
     HGDIOBJ oldBmp = SelectObject(mem, bmp);
 
-    FillRect(mem, &rc, g_bgBrush);
-    RECT header = {0, 0, rc.right, kHeaderH};
-    HBRUSH hb = CreateSolidBrush(theme::HEADER);
-    FillRect(mem, &header, hb);
-    DeleteObject(hb);
-
-    RECT logo = {24, 17, 60, 53};
-    ui::fillRound(mem, logo, 12, theme::LIME, theme::LIME);
-    ui::drawText(mem, "F", logo, g_app->fontBig, theme::HEADER, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
-    RECT name = {72, 14, 300, 56};
-    ui::drawText(mem, "FitTrack", name, g_app->fontTitle, RGB(255, 255, 255), DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+    ui::gradientV(mem, rc, theme::BG_TOP, theme::BG_BOTTOM);
     if (g_app->current >= 0) {
-        RECT t = {500, 14, rc.right - 30, 56};
-        ui::drawText(mem, g_app->pages[g_app->current]->title(), t, g_app->fontNormal, theme::LIME,
-                     DT_RIGHT | DT_VCENTER | DT_SINGLELINE);
-        g_app->pages[g_app->current]->onPaint(mem, rc);
+        Page* page = g_app->pages[g_app->current];
+        if (page->hasSidebar()) paintSidebar(mem);
+        page->onPaint(mem, rc);
     }
 
     BitBlt(hdc, 0, 0, rc.right, rc.bottom, mem, 0, 0, SRCCOPY);
@@ -60,64 +69,102 @@ static void paintWindow(HWND hwnd) {
     EndPaint(hwnd, &ps);
 }
 
+// ---------------- owner-drawn buttons ----------------
 static void drawButton(DRAWITEMSTRUCT* d) {
-    LONG_PTR kind = GetWindowLongPtr(d->hwndItem, GWLP_USERDATA);
+    HWND hw = d->hwndItem;
+    HDC dc = d->hDC;
+    int kind = (int)GetWindowLongPtr(hw, GWLP_USERDATA);
     bool pressed = (d->itemState & ODS_SELECTED) != 0;
     bool disabled = (d->itemState & ODS_DISABLED) != 0;
-    FillRect(d->hDC, &d->rcItem, g_bgBrush);
-
-    COLORREF fill = kind == 1 ? (pressed ? theme::LIME_DARK : theme::LIME) : (pressed ? theme::PALE : theme::WHITE);
-    COLORREF border = kind == 1 ? theme::LIME_DARK : theme::BORDER;
-    COLORREF text = theme::TEXT;
-    if (disabled) { fill = RGB(236, 240, 233); border = RGB(220, 226, 216); text = RGB(160, 170, 160); }
+    bool sel = ui::isSelected(hw);
     RECT r = d->rcItem;
-    InflateRect(&r, -1, -1);
-    ui::fillRound(d->hDC, r, 14, fill, border);
+    int w = r.right - r.left, h = r.bottom - r.top;
+    char buf[256];
+    GetWindowTextA(hw, buf, sizeof buf);
+    std::string label = buf;
+    HFONT font = (HFONT)SendMessage(hw, WM_GETFONT, 0, 0);
 
-    char buf[128];
-    GetWindowTextA(d->hwndItem, buf, sizeof buf);
-    HFONT f = (HFONT)SendMessage(d->hwndItem, WM_GETFONT, 0, 0);
-    ui::drawText(d->hDC, buf, r, f, text, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
-    if (d->itemState & ODS_FOCUS) {
-        RECT fr = r;
-        InflateRect(&fr, -4, -4);
-        DrawFocusRect(d->hDC, &fr);
+    switch (kind) {
+    case ui::BTN_NAV: {  // sidebar item
+        ui::fillSolid(dc, r, theme::HEADER);
+        RECT pill = {r.left, r.top + 2, r.right, r.bottom - 2};
+        if (sel) ui::fillRound(dc, pill, 22, theme::LIME, theme::LIME);
+        else if (pressed) ui::fillRound(dc, pill, 22, ui::mix(theme::HEADER, theme::LIME, 0.15), ui::mix(theme::HEADER, theme::LIME, 0.15));
+        ui::circle(dc, r.left + 24, r.top + h / 2, 5, sel ? theme::HEADER : theme::LIME, sel ? theme::HEADER : theme::LIME);
+        RECT t = {r.left + 44, r.top, r.right - 8, r.bottom};
+        ui::drawText(dc, label, t, font, sel ? theme::HEADER : theme::SOFT_WHITE, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+        break;
     }
+    case ui::BTN_CARD: {  // selectable option card: "Title\nDescription"
+        size_t nl = label.find('\n');
+        std::string title = label.substr(0, nl), desc = nl == std::string::npos ? "" : label.substr(nl + 1);
+        ui::fillRound(dc, r, 24, sel ? theme::PALE : theme::WHITE, sel ? theme::LIME_DARK : theme::BORDER, sel ? 3 : 1);
+        ui::badge(dc, r.left + 44, r.top + 42, 22, sel ? theme::LIME : theme::PALE, title.substr(0, 1), g_app->fontBig, theme::HEADER);
+        RECT t = {r.left + 22, r.top + 76, r.right - 16, r.top + 102};
+        ui::drawText(dc, title, t, g_app->fontBig, theme::TEXT, DT_LEFT | DT_SINGLELINE | DT_END_ELLIPSIS);
+        RECT ds = {r.left + 22, r.top + 104, r.right - 16, r.bottom - 8};
+        ui::drawWrapped(dc, desc, ds, g_app->fontSmall, theme::MUTED);
+        if (sel) {
+            ui::circle(dc, r.right - 34, r.top + 38, 13, theme::LIME_DARK, theme::LIME_DARK);
+            ui::tick(dc, r.right - 34, r.top + 38, theme::WHITE);
+        }
+        break;
+    }
+    case ui::BTN_CHIP:
+        ui::fillRound(dc, r, h, sel ? theme::LIME : (pressed ? theme::PALE : theme::WHITE),
+                      sel ? theme::LIME_DARK : theme::BORDER, sel ? 2 : 1);
+        ui::drawText(dc, label, r, font, theme::TEXT, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+        break;
+    case ui::BTN_LINK:
+        ui::fillSolid(dc, r, theme::WHITE);
+        ui::drawText(dc, label, r, font, pressed ? theme::HEADER : theme::LIME_DARK, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+        break;
+    default: {  // primary / secondary pill
+        bool primary = kind == ui::BTN_PRIMARY;
+        COLORREF fill = primary ? (pressed ? theme::LIME_DARK : theme::LIME) : (pressed ? theme::PALE : theme::WHITE);
+        COLORREF border = primary ? theme::LIME_DARK : theme::BORDER;
+        COLORREF txt = theme::TEXT;
+        if (primary) txt = theme::HEADER;
+        if (disabled) { fill = RGB(236, 240, 233); border = RGB(222, 228, 218); txt = RGB(165, 175, 165); }
+        ui::fillRound(dc, r, h, fill, border, primary ? 2 : 1);
+        ui::drawText(dc, label, r, font, txt, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+        break;
+    }
+    }
+    (void)w;
 }
 
+// ---------------- window procedure ----------------
 static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     switch (msg) {
-    case WM_COMMAND:
-        if (g_app && g_app->current >= 0 && (HIWORD(wp) == BN_CLICKED || HIWORD(wp) == 0))
-            g_app->pages[g_app->current]->onCommand(LOWORD(wp));
+    case WM_COMMAND: {
+        if (!g_app) return 0;
+        int id = LOWORD(wp), code = HIWORD(wp);
+        if (code == EN_SETFOCUS || code == EN_KILLFOCUS) { g_app->refresh(); return 0; }  // focus ring on text boxes
+        if (code != BN_CLICKED) return 0;
+        switch (id) {  // sidebar
+        case ID_NAV_HOME: g_app->returnToReview = false; g_app->goTo(PG_HOME); return 0;
+        case ID_NAV_ASSESS: if (g_app->current != PG_ONBOARD) g_app->startAssessment(); return 0;
+        case ID_NAV_PLAN: g_app->openPlan(); return 0;
+        case ID_NAV_TREE: g_app->openTree(); return 0;
+        case ID_NAV_LOGOUT: g_app->logout(); return 0;
+        }
+        if (g_app->current >= 0) g_app->pages[g_app->current]->onCommand(id);
         return 0;
-    case WM_ERASEBKGND: {
-        RECT rc;
-        GetClientRect(hwnd, &rc);
-        FillRect((HDC)wp, &rc, g_bgBrush);
-        return 1;
     }
+    case WM_ERASEBKGND:
+        return 1;  // everything is painted double-buffered in WM_PAINT
     case WM_PAINT:
         paintWindow(hwnd);
         return 0;
     case WM_DRAWITEM:
         drawButton((DRAWITEMSTRUCT*)lp);
         return TRUE;
-    case WM_CTLCOLORSTATIC:
-    case WM_CTLCOLORBTN: {
+    case WM_CTLCOLOREDIT: {
         HDC dc = (HDC)wp;
-        HWND ctl = (HWND)lp;
-        char cls[16] = {0};
-        GetClassNameA(ctl, cls, sizeof cls);
-        if (std::strcmp(cls, "Edit") == 0) {  // read-only text box
-            SetBkColor(dc, theme::WHITE);
-            SetTextColor(dc, theme::TEXT);
-            return (LRESULT)g_whiteBrush;
-        }
-        LONG_PTR c = GetWindowLongPtr(ctl, GWLP_USERDATA);
-        SetTextColor(dc, c ? (COLORREF)c : theme::TEXT);
-        SetBkColor(dc, theme::BG);
-        return (LRESULT)g_bgBrush;
+        SetBkColor(dc, theme::WHITE);
+        SetTextColor(dc, theme::TEXT);
+        return (LRESULT)g_whiteBrush;
     }
     case WM_DESTROY:
         PostQuitMessage(0);
@@ -127,16 +174,19 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
 }
 
 int WINAPI WinMain(HINSTANCE hInst, HINSTANCE, LPSTR, int nShow) {
-    g_bgBrush = CreateSolidBrush(theme::BG);
     g_whiteBrush = CreateSolidBrush(theme::WHITE);
 
     App app;
     g_app = &app;
+    app.fontCaption = makeFont(-12, false);
     app.fontSmall = makeFont(-14, false);
     app.fontNormal = makeFont(-16, false);
+    app.fontBold = makeFont(-16, true);
     app.fontBig = makeFont(-19, true);
-    app.fontHeading = makeFont(-30, true);
-    app.fontTitle = makeFont(-28, true);
+    app.fontInput = makeFont(-20, false);
+    app.fontTitle = makeFont(-26, true);
+    app.fontHeading = makeFont(-32, true);
+    app.fontHuge = makeFont(-46, true);
 
     // ---- load data files that sit next to the .exe ----
     char path[MAX_PATH];
@@ -163,11 +213,20 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE, LPSTR, int nShow) {
     RegisterClassA(&wc);
 
     DWORD style = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX | WS_CLIPCHILDREN;
-    RECT wr = {0, 0, kClientW, kClientH};
+    RECT wr = {0, 0, layout::W, layout::H};
     AdjustWindowRect(&wr, style, FALSE);
     int w = wr.right - wr.left, h = wr.bottom - wr.top;
     int x = (GetSystemMetrics(SM_CXSCREEN) - w) / 2, y = (GetSystemMetrics(SM_CYSCREEN) - h) / 2;
-    app.hwnd = CreateWindowA("FitTrackWindow", "FitTrack", style, x, y < 0 ? 0 : y, w, h, nullptr, nullptr, hInst, nullptr);
+    app.hwnd = CreateWindowA("FitTrackWindow", "FitTrack", style, x < 0 ? 0 : x, y < 0 ? 0 : y, w, h, nullptr, nullptr, hInst, nullptr);
+
+    // sidebar controls (hidden until a page with a sidebar is shown)
+    const char* navText[4] = {"Home", "Assessment", "My plan", "Decision tree"};
+    int navIds[4] = {ID_NAV_HOME, ID_NAV_ASSESS, ID_NAV_PLAN, ID_NAV_TREE};
+    for (int i = 0; i < 4; ++i) {
+        app.nav[i] = ui::button(app.hwnd, navIds[i], navText[i], 16, 108 + i * 56, 198, 48, app.fontNormal, ui::BTN_NAV);
+        app.chrome.push_back(app.nav[i]);
+    }
+    app.chrome.push_back(ui::button(app.hwnd, ID_NAV_LOGOUT, "Log out", 16, layout::H - 76, 198, 48, app.fontNormal, ui::BTN_NAV));
 
     app.pages[PG_LOGIN] = new LoginPage(app);
     app.pages[PG_HOME] = new HomePage(app);
@@ -175,6 +234,7 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE, LPSTR, int nShow) {
     app.pages[PG_RESULT] = new ResultPage(app);
     app.pages[PG_TREE] = new TreePage(app);
     for (Page* p : app.pages) { p->create(); p->show(false); }
+    for (HWND hc : app.chrome) ShowWindow(hc, SW_HIDE);
 
     ShowWindow(app.hwnd, nShow);
     UpdateWindow(app.hwnd);

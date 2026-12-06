@@ -2,7 +2,7 @@
 // Undo / Redo use the two stacks inside app.history (AssessmentHistory).
 //
 //  Step 0 Basic info    1 Goal    2 Experience   3 Environment
-//  Step 4 Availability  5 Preferences   6 Limitations   7 Review
+//  Step 4 Schedule      5 Style   6 Limitations  7 Review
 #pragma once
 #include <cstdio>
 #include <cstdlib>
@@ -11,23 +11,35 @@
 namespace ft {
 
 class OnboardingPage : public Page {
-    HWND stepLbl_, titleLbl_, subLbl_, errLbl_;
-    HWND age_, height_, weight_, gender_;
-    HWND radios_[5];
-    HWND dayChecks_[7];
-    HWND timeCombo_;
-    HWND summary_, editSel_;
+    struct Opt { const char* title; const char* desc; };
+    enum { CT = 184, BY = 624 };  // content top, button row
+
+    HWND age_, height_, weight_;
+    HWND gender_[4], opt_[5], day_[7], time_[4], editLink_[7];
     HWND nextBtn_, backBtn_, redoBtn_;
     std::vector<HWND> basic_, avail_, review_;
+    int selOpt_ = -1;
+    std::string err_;
 
-    static const std::vector<std::string>& options(int step) {
-        static const std::vector<std::string> goal{"Weight Loss", "Muscle Gain", "Maintenance"};
-        static const std::vector<std::string> exp{"Beginner", "Intermediate", "Advanced"};
-        static const std::vector<std::string> env{"Home", "Gym"};
-        static const std::vector<std::string> pref{"Cardio", "Strength training", "Bodyweight training",
-                                                   "Yoga and flexibility", "Mixed workouts"};
-        static const std::vector<std::string> lim{"None", "Knee or lower body", "Back", "Shoulder or upper body"};
-        static const std::vector<std::string> none;
+    static const std::vector<Opt>& options(int step) {
+        static const std::vector<Opt> goal = {{"Weight Loss", "Burn fat and feel lighter"},
+                                              {"Muscle Gain", "Build size and strength"},
+                                              {"Maintenance", "Stay fit and keep your routine"}};
+        static const std::vector<Opt> exp = {{"Beginner", "New to exercise or returning after a break"},
+                                             {"Intermediate", "Train regularly and know the basics"},
+                                             {"Advanced", "Years of consistent training"}};
+        static const std::vector<Opt> env = {{"Home", "Bodyweight, bands and dumbbells"},
+                                             {"Gym", "Machines, barbells and cables"}};
+        static const std::vector<Opt> pref = {{"Cardio", "Running, cycling and intervals"},
+                                              {"Strength training", "Weights and resistance work"},
+                                              {"Bodyweight training", "Push-ups, squats, calisthenics"},
+                                              {"Yoga and flexibility", "Mobility and stretching"},
+                                              {"Mixed workouts", "A bit of everything"}};
+        static const std::vector<Opt> lim = {{"None", "No restrictions"},
+                                             {"Knee or lower body", "Go easy on impact and deep squats"},
+                                             {"Back", "Avoid heavy spinal loading"},
+                                             {"Shoulder or upper body", "Avoid heavy overhead work"}};
+        static const std::vector<Opt> none;
         switch (step) {
         case 1: return goal;
         case 2: return exp;
@@ -47,91 +59,215 @@ class OnboardingPage : public Page {
         }
         return nullptr;
     }
-    static int minutesFor(int idx) { static const int m[4] = {20, 30, 45, 60}; return (idx >= 0 && idx < 4) ? m[idx] : 0; }
+    static const char* genderName(int i) { static const char* g[4] = {"Not specified", "Female", "Male", "Other"}; return g[i]; }
+    static int minutesFor(int i) { static const int m[4] = {20, 30, 45, 60}; return (i >= 0 && i < 4) ? m[i] : 0; }
+    static std::string shortDay(int i) { return std::string(dayName(i)).substr(0, 3); }
+
+    static RECT tileRect(int i) {
+        int w = (layout::CW - 20) / 2;
+        int x = layout::CX + (i % 2) * (w + 20), y = CT + (i / 2) * 92;
+        RECT r = {x, y, x + w, y + 80};
+        return r;
+    }
+    static RECT frameRect(int i) {
+        int fw = (layout::CW - 56 - 40) / 3;
+        int x = layout::CX + 28 + i * (fw + 20);
+        RECT r = {x, CT + 46, x + fw, CT + 98};
+        return r;
+    }
 
 public:
-    OnboardingPage(App& a) : Page(a) {}
-    const char* title() const override { return "Fitness assessment"; }
+    explicit OnboardingPage(App& a) : Page(a) {}
 
     void create() override {
+        using namespace layout;
         HWND p = app.hwnd;
         auto A = [&](HWND h, std::vector<HWND>* group) { add(h); if (group) group->push_back(h); return h; };
 
-        stepLbl_ = A(ui::label(p, "", 60, 88, 400, 22, app.fontSmall, theme::LIME_DARK), nullptr);
-        titleLbl_ = A(ui::label(p, "", 60, 142, 800, 40, app.fontHeading), nullptr);
-        subLbl_ = A(ui::label(p, "", 60, 184, 860, 24, app.fontNormal, theme::MUTED), nullptr);
-        errLbl_ = A(ui::label(p, "", 60, 528, 800, 24, app.fontNormal, theme::DANGER), nullptr);
+        // step 0: three text boxes (frames are painted behind them) + gender chips
+        HWND* edits[3] = {&age_, &height_, &weight_};
+        for (int i = 0; i < 3; ++i) {
+            RECT f = frameRect(i);
+            *edits[i] = A(ui::edit(p, ID_OB_AGE + i, f.left + 18, f.top + 12, f.right - f.left - 36, 28, app.fontInput), &basic_);
+        }
+        for (int i = 0; i < 4; ++i)
+            gender_[i] = A(ui::button(p, ID_OB_GENDER0 + i, genderName(i), CX + 28 + i * 162, CT + 144, 150, 44,
+                                      app.fontNormal, ui::BTN_CHIP), &basic_);
 
-        // step 0
-        A(ui::label(p, "Age (years)", 60, 230, 200, 20, app.fontSmall, theme::MUTED), &basic_);
-        age_ = A(ui::edit(p, ID_OB_AGE, 60, 252, 240, 30, app.fontNormal), &basic_);
-        A(ui::label(p, "Height (cm)", 330, 230, 200, 20, app.fontSmall, theme::MUTED), &basic_);
-        height_ = A(ui::edit(p, ID_OB_HEIGHT, 330, 252, 240, 30, app.fontNormal), &basic_);
-        A(ui::label(p, "Weight (kg)", 600, 230, 200, 20, app.fontSmall, theme::MUTED), &basic_);
-        weight_ = A(ui::edit(p, ID_OB_WEIGHT, 600, 252, 240, 30, app.fontNormal), &basic_);
-        A(ui::label(p, "Gender (optional)", 60, 305, 200, 20, app.fontSmall, theme::MUTED), &basic_);
-        gender_ = A(ui::combo(p, ID_OB_GENDER, 60, 327, 240, app.fontNormal,
-                              {"Not specified", "Female", "Male", "Other"}), &basic_);
-
-        // radio steps
+        // option cards (re-used by steps 1, 2, 3, 5, 6)
         for (int i = 0; i < 5; ++i)
-            radios_[i] = A(ui::radio(p, ID_OB_RADIO0 + i, 60, 230 + i * 48, 520, 36, app.fontBig, i == 0), nullptr);
+            opt_[i] = A(ui::button(p, ID_OB_RADIO0 + i, "", 0, 0, 10, 10, app.fontNormal, ui::BTN_CARD), nullptr);
 
-        // step 4
-        A(ui::label(p, "Preferred workout days", 60, 230, 300, 20, app.fontSmall, theme::MUTED), &avail_);
+        // step 4: day chips + time chips
         for (int i = 0; i < 7; ++i)
-            dayChecks_[i] = A(ui::check(p, ID_OB_DAY0 + i, dayName(i), 60 + (i % 4) * 170, 258 + (i / 4) * 40, 160, 30,
-                                        app.fontNormal), &avail_);
-        A(ui::label(p, "Time available per session", 60, 355, 300, 20, app.fontSmall, theme::MUTED), &avail_);
-        timeCombo_ = A(ui::combo(p, ID_OB_TIME, 60, 378, 240, app.fontNormal,
-                                 {"20 minutes", "30 minutes", "45 minutes", "60 minutes"}), &avail_);
+            day_[i] = A(ui::button(p, ID_OB_DAY0 + i, shortDay(i).c_str(), CX + 28 + i * 119, CT + 48, 106, 50,
+                                   app.fontBold, ui::BTN_CHIP), &avail_);
+        static const char* tl[4] = {"20 min", "30 min", "45 min", "60 min"};
+        for (int i = 0; i < 4; ++i)
+            time_[i] = A(ui::button(p, ID_OB_TIME0 + i, tl[i], CX + 28 + i * 204, CT + 148, 190, 50, app.fontBold,
+                                    ui::BTN_CHIP), &avail_);
 
-        // step 7
-        summary_ = A(ui::textBox(p, 60, 225, 520, 285, app.fontNormal), &review_);
-        A(ui::label(p, "Need to change something?", 620, 225, 300, 22, app.fontNormal, theme::MUTED), &review_);
-        editSel_ = A(ui::combo(p, ID_OB_EDITSEL, 620, 252, 260, app.fontNormal,
-                               {"Basic information", "Goal", "Experience", "Environment", "Availability",
-                                "Preferences", "Limitations"}), &review_);
-        SendMessage(editSel_, CB_SETCURSEL, 0, 0);
-        A(ui::button(p, ID_OB_EDITBTN, "Edit this section", 620, 295, 200, 40, app.fontNormal, false), &review_);
+        // step 7: "Edit" links on the review tiles
+        for (int i = 0; i < 7; ++i) {
+            RECT t = tileRect(i);
+            editLink_[i] = A(ui::button(p, ID_OB_EDITBTN + i, "Edit", t.right - 76, t.top + 14, 56, 30, app.fontBold,
+                                        ui::BTN_LINK), &review_);
+        }
 
-        // navigation
-        backBtn_ = A(ui::button(p, ID_OB_BACK, "< Undo", 60, 580, 110, 44, app.fontNormal, false), nullptr);
-        redoBtn_ = A(ui::button(p, ID_OB_REDO, "Redo >", 180, 580, 110, 44, app.fontNormal, false), nullptr);
-        A(ui::button(p, ID_OB_RESTART, "Restart", 300, 580, 110, 44, app.fontNormal, false), nullptr);
-        A(ui::button(p, ID_OB_SAVE, "Save && exit", 610, 580, 150, 44, app.fontNormal, false), nullptr);
-        nextBtn_ = A(ui::button(p, ID_OB_NEXT, "Next", 780, 580, 160, 44, app.fontNormal, true), nullptr);
+        // navigation row
+        backBtn_ = A(ui::button(p, ID_OB_BACK, "Undo", CX, BY, 120, 46, app.fontBold, ui::BTN_SECONDARY), nullptr);
+        redoBtn_ = A(ui::button(p, ID_OB_REDO, "Redo", CX + 132, BY, 120, 46, app.fontBold, ui::BTN_SECONDARY), nullptr);
+        A(ui::button(p, ID_OB_RESTART, "Restart", CX + 264, BY, 120, 46, app.fontBold, ui::BTN_SECONDARY), nullptr);
+        A(ui::button(p, ID_OB_SAVE, "Save && exit", RIGHT - 190 - 12 - 170, BY, 170, 46, app.fontBold, ui::BTN_SECONDARY), nullptr);
+        nextBtn_ = A(ui::button(p, ID_OB_NEXT, "Next", RIGHT - 190, BY, 190, 46, app.fontBold, ui::BTN_PRIMARY), nullptr);
     }
 
     void onEnter() override { showStep(); }
 
     bool onCommand(int id) override {
+        if (id >= ID_OB_RADIO0 && id < ID_OB_RADIO0 + 5) {  // option card (single choice)
+            selOpt_ = id - ID_OB_RADIO0;
+            for (int i = 0; i < 5; ++i) ui::setSelected(opt_[i], i == selOpt_);
+            clearErr();
+            return true;
+        }
+        if (id >= ID_OB_GENDER0 && id < ID_OB_GENDER0 + 4) {
+            for (int i = 0; i < 4; ++i) ui::setSelected(gender_[i], ID_OB_GENDER0 + i == id);
+            return true;
+        }
+        if (id >= ID_OB_TIME0 && id < ID_OB_TIME0 + 4) {
+            for (int i = 0; i < 4; ++i) ui::setSelected(time_[i], ID_OB_TIME0 + i == id);
+            clearErr();
+            return true;
+        }
+        if (id >= ID_OB_DAY0 && id < ID_OB_DAY0 + 7) {  // day chips toggle
+            HWND h = day_[id - ID_OB_DAY0];
+            ui::setSelected(h, !ui::isSelected(h));
+            clearErr();
+            return true;
+        }
+        if (id >= ID_OB_EDITBTN && id < ID_OB_EDITBTN + 7) {  // edit a section from the review screen
+            app.returnToReview = true;
+            app.onboardStep = id - ID_OB_EDITBTN;
+            showStep();
+            return true;
+        }
         switch (id) {
         case ID_OB_NEXT: onNext(); return true;
         case ID_OB_BACK: onBack(); return true;
         case ID_OB_REDO: onRedo(); return true;
         case ID_OB_RESTART: onRestart(); return true;
         case ID_OB_SAVE: onSaveExit(); return true;
-        case ID_OB_EDITBTN: {
-            int sel = (int)SendMessage(editSel_, CB_GETCURSEL, 0, 0);
-            if (sel >= 0) { app.returnToReview = true; app.onboardStep = sel; showStep(); }
-            return true;
-        }
         }
         return false;
     }
 
     void onPaint(HDC dc, const RECT&) override {
-        RECT track = {60, 118, 940, 126};
-        ui::fillRound(dc, track, 8, RGB(225, 235, 220), RGB(225, 235, 220));
-        int w = (int)((track.right - track.left) * ((app.onboardStep + 1) / 8.0));
-        RECT fill = {track.left, track.top, track.left + w, track.bottom};
-        ui::fillRound(dc, fill, 8, theme::LIME_DARK, theme::LIME_DARK);
+        using namespace layout;
+        int s = app.onboardStep;
+        static const char* names[8] = {"Basics", "Goal", "Level", "Where", "Schedule", "Style", "Limits", "Review"};
+        static const char* titles[8][2] = {
+            {"Tell us about you", "We use this to personalise your plan."},
+            {"What is your goal?", "Pick the one that matters most right now."},
+            {"What is your experience?", "Be honest - we will match the difficulty."},
+            {"Where do you train?", "We will only suggest exercises you can do."},
+            {"When can you train?", "Choose your days and how long each session can be."},
+            {"What do you enjoy?", "Your favourite style is added to every session."},
+            {"Any limitations?", "Used only to avoid unsuitable plans - not to diagnose anything."},
+            {"Review your profile", "Check your answers, then generate your plan."}};
+
+        // ---- step tracker ----
+        ui::drawLine(dc, "STEP " + str(s + 1) + " OF 8", CX, 10, app.fontSmall, theme::LIME_DARK);
+        int x0 = CX + 18, span = CW - 36;
+        for (int i = 0; i < 7; ++i) {  // connecting lines
+            int xa = x0 + i * span / 7 + 18, xb = x0 + (i + 1) * span / 7 - 18;
+            RECT l = {xa, 46, xb, 50};
+            ui::fillRound(dc, l, 4, i < s ? theme::LIME_DARK : theme::BORDER, i < s ? theme::LIME_DARK : theme::BORDER);
+        }
+        for (int i = 0; i < 8; ++i) {
+            int cx = x0 + i * span / 7, cy = 48;
+            if (i < s) ui::badge(dc, cx, cy, 16, theme::LIME_DARK, str(i + 1), app.fontSmall, theme::WHITE);
+            else if (i == s) {
+                ui::circle(dc, cx, cy, 19, theme::PALE, theme::PALE);
+                ui::badge(dc, cx, cy, 16, theme::LIME, str(i + 1), app.fontBold, theme::HEADER);
+            } else {
+                ui::circle(dc, cx, cy, 16, theme::WHITE, theme::BORDER, 2);
+                RECT n = {cx - 16, cy - 16, cx + 16, cy + 16};
+                ui::drawText(dc, str(i + 1), n, app.fontSmall, theme::MUTED, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+            }
+            RECT lb = {cx - 50, 72, cx + 50, 90};
+            ui::drawText(dc, names[i], lb, app.fontCaption, i == s ? theme::TEXT : theme::MUTED, DT_CENTER | DT_SINGLELINE);
+        }
+
+        ui::drawLine(dc, titles[s][0], CX, 98, app.fontHeading, theme::TEXT);
+        ui::drawLine(dc, titles[s][1], CX, 142, app.fontNormal, theme::MUTED);
+
+        // ---- step bodies ----
+        if (s == 0) {
+            RECT c = {CX, CT, RIGHT, CT + 216};
+            ui::card(dc, c);
+            const char* labels[3] = {"Age (years)", "Height (cm)", "Weight (kg)"};
+            for (int i = 0; i < 3; ++i) {
+                RECT f = frameRect(i);
+                ui::drawLine(dc, labels[i], f.left, CT + 20, app.fontBold, theme::TEXT);
+                drawFrame(dc, f, i == 0 ? age_ : i == 1 ? height_ : weight_);
+            }
+            ui::drawLine(dc, "Gender (optional)", CX + 28, CT + 118, app.fontBold, theme::TEXT);
+        } else if (s == 4) {
+            RECT c = {CX, CT, RIGHT, CT + 236};
+            ui::card(dc, c);
+            ui::drawLine(dc, "Preferred workout days", CX + 28, CT + 20, app.fontBold, theme::TEXT);
+            ui::drawLine(dc, "Time available per session", CX + 28, CT + 120, app.fontBold, theme::TEXT);
+        } else if (s == 7) {
+            for (int i = 0; i < 8; ++i) {
+                RECT t = tileRect(i);
+                if (i == 7) {
+                    ui::fillRound(dc, t, 24, theme::LIME, theme::LIME);
+                    ui::drawLine(dc, "All set?", t.left + 22, t.top + 14, app.fontBig, theme::HEADER);
+                    RECT d = {t.left + 22, t.top + 42, t.right - 16, t.bottom - 8};
+                    ui::drawWrapped(dc, "Press Generate plan to see your recommendation.", d, app.fontSmall, theme::HEADER);
+                    continue;
+                }
+                ui::card(dc, t, 22);
+                static const char* secs[7] = {"BASIC INFORMATION", "GOAL", "EXPERIENCE", "ENVIRONMENT", "SCHEDULE", "STYLE", "LIMITATIONS"};
+                ui::drawLine(dc, secs[i], t.left + 22, t.top + 14, app.fontCaption, theme::MUTED);
+                RECT v = {t.left + 22, t.top + 36, t.right - 90, t.bottom - 6};
+                ui::drawWrapped(dc, sectionValue(i), v, app.fontBold, theme::TEXT);
+            }
+        }
+
+        if (!err_.empty()) ui::drawLine(dc, err_, CX, 584, app.fontNormal, theme::DANGER);
     }
 
 private:
-    static void setVis(const std::vector<HWND>& g, bool v) { for (HWND h : g) ShowWindow(h, v ? SW_SHOW : SW_HIDE); }
-    void setErr(const std::string& s) { ui::setLabel(errLbl_, s, theme::DANGER); }
+    void drawFrame(HDC dc, RECT r, HWND editCtl) {
+        bool focus = GetFocus() == editCtl;
+        ui::fillRound(dc, r, 18, theme::WHITE, focus ? theme::LIME_DARK : theme::BORDER, focus ? 2 : 1);
+    }
+
+    void clearErr() { if (!err_.empty()) { err_.clear(); app.refresh(); } }
+    void setErr(const std::string& s) { err_ = s; app.refresh(); }
+
+    std::string sectionValue(int i) const {
+        const UserProfile& p = app.profile;
+        char buf[160];
+        switch (i) {
+        case 0:
+            std::snprintf(buf, sizeof buf, "%d yrs  |  %g cm  |  %g kg  |  %s", p.age, p.heightCm, p.weightKg, p.gender.c_str());
+            return buf;
+        case 1: return p.goal.empty() ? "-" : p.goal;
+        case 2: return p.experience.empty() ? "-" : p.experience;
+        case 3: return p.environment.empty() ? "-" : p.environment;
+        case 4: {
+            std::string d;
+            for (int k = 0; k < 7; ++k) if (p.days[k]) d += (d.empty() ? "" : ", ") + shortDay(k);
+            return (d.empty() ? std::string("-") : d) + "  |  " + str(p.sessionMinutes) + " min";
+        }
+        case 5: return p.preference.empty() ? "-" : p.preference;
+        case 6: return p.limitation.empty() ? "-" : p.limitation;
+        }
+        return "";
+    }
 
     // ---------- build the screen for the current step ----------
     void showStep() {
@@ -139,33 +275,30 @@ private:
         if (s < 0) s = 0;
         if (s > 7) s = 7;
         app.onboardStep = s;
-        static const char* titles[8][2] = {
-            {"Basic information", "Tell us a little about yourself."},
-            {"Fitness goal", "What do you want to achieve?"},
-            {"Fitness experience", "How would you describe your current level?"},
-            {"Workout environment", "Where will you mostly train?"},
-            {"Workout availability", "Which days and how long can you train?"},
-            {"Workout preferences", "What type of training do you enjoy most?"},
-            {"Fitness limitations", "Used only to avoid unsuitable plans - not to diagnose anything."},
-            {"Review your profile", "Check your answers, then generate your plan."}};
-        ui::setLabel(stepLbl_, "STEP " + str(s + 1) + " OF 8", theme::LIME_DARK);
-        ui::setLabel(titleLbl_, titles[s][0], theme::TEXT);
-        ui::setLabel(subLbl_, titles[s][1], theme::MUTED);
-        setErr("");
+        err_.clear();
 
-        setVis(basic_, s == 0);
-        setVis(avail_, s == 4);
-        setVis(review_, s == 7);
+        auto vis = [](const std::vector<HWND>& g, bool v) { for (HWND h : g) ShowWindow(h, v ? SW_SHOW : SW_HIDE); };
+        vis(basic_, s == 0);
+        vis(avail_, s == 4);
+        vis(review_, s == 7);
 
-        const std::vector<std::string>& opts = options(s);
-        std::string* f = field(app.profile, s);
+        // option cards
+        const std::vector<Opt>& opts = options(s);
+        const std::string* f = field(app.profile, s);
+        selOpt_ = -1;
+        size_t n = opts.size();
+        int cols = n <= 3 ? (int)n : (n == 4 ? 2 : 3);
+        int cw = cols > 0 ? (layout::CW - (cols - 1) * 16) / cols : 0;
         for (size_t i = 0; i < 5; ++i) {
-            bool v = i < opts.size();
+            bool v = i < n;
             if (v) {
-                SetWindowTextA(radios_[i], opts[i].c_str());
-                SendMessage(radios_[i], BM_SETCHECK, (f && *f == opts[i]) ? BST_CHECKED : BST_UNCHECKED, 0);
+                SetWindowTextA(opt_[i], (std::string(opts[i].title) + "\n" + opts[i].desc).c_str());
+                ui::place(opt_[i], layout::CX + (int)(i % cols) * (cw + 16), CT + (int)(i / cols) * 166, cw, 150);
+                bool sel = f && *f == opts[i].title;
+                if (sel) selOpt_ = (int)i;
+                ui::setSelected(opt_[i], sel);
             }
-            ShowWindow(radios_[i], v ? SW_SHOW : SW_HIDE);
+            ShowWindow(opt_[i], v ? SW_SHOW : SW_HIDE);
         }
 
         const UserProfile& p = app.profile;
@@ -176,39 +309,19 @@ private:
             SetWindowTextA(height_, p.heightCm > 0 ? buf : "");
             std::snprintf(buf, sizeof buf, "%g", p.weightKg);
             SetWindowTextA(weight_, p.weightKg > 0 ? buf : "");
-            int g = 0;
-            const char* gs[4] = {"Not specified", "Female", "Male", "Other"};
-            for (int i = 0; i < 4; ++i) if (p.gender == gs[i]) g = i;
-            SendMessage(gender_, CB_SETCURSEL, g, 0);
+            bool any = false;
+            for (int i = 0; i < 4; ++i) { bool on = p.gender == genderName(i); any = any || on; ui::setSelected(gender_[i], on); }
+            if (!any) ui::setSelected(gender_[0], true);
         } else if (s == 4) {
-            for (int i = 0; i < 7; ++i) SendMessage(dayChecks_[i], BM_SETCHECK, p.days[i] ? BST_CHECKED : BST_UNCHECKED, 0);
-            int idx = -1;
-            for (int i = 0; i < 4; ++i) if (minutesFor(i) == p.sessionMinutes) idx = i;
-            SendMessage(timeCombo_, CB_SETCURSEL, idx, 0);
-        } else if (s == 7) {
-            SetWindowTextA(summary_, summaryText().c_str());
+            for (int i = 0; i < 7; ++i) ui::setSelected(day_[i], p.days[i]);
+            for (int i = 0; i < 4; ++i) ui::setSelected(time_[i], minutesFor(i) == p.sessionMinutes);
         }
 
         SetWindowTextA(nextBtn_, s == 7 ? "Generate plan" : "Next");
         EnableWindow(backBtn_, app.returnToReview || app.history.canUndo());
-        SetWindowTextA(backBtn_, app.returnToReview ? "Cancel" : "< Undo");
+        SetWindowTextA(backBtn_, app.returnToReview ? "Cancel" : "Undo");
         EnableWindow(redoBtn_, app.history.canRedo());
-        InvalidateRect(app.hwnd, nullptr, TRUE);
-    }
-
-    std::string summaryText() const {
-        const UserProfile& p = app.profile;
-        char buf[200];
-        std::string days;
-        for (int i = 0; i < 7; ++i) if (p.days[i]) days += (days.empty() ? "" : ", ") + std::string(dayName(i));
-        std::snprintf(buf, sizeof buf, "Age: %d\r\nHeight: %g cm\r\nWeight: %g kg\r\nGender: %s\r\n", p.age, p.heightCm,
-                      p.weightKg, p.gender.c_str());
-        std::string t = buf;
-        t += "\r\nGoal: " + p.goal + "\r\nExperience: " + p.experience + "\r\nEnvironment: " + p.environment;
-        t += "\r\n\r\nTraining days: " + (days.empty() ? std::string("-") : days);
-        t += "\r\nTime per session: " + str(p.sessionMinutes) + " minutes";
-        t += "\r\nPreferred training: " + p.preference + "\r\nLimitations: " + p.limitation;
-        return t;
+        app.refresh();
     }
 
     // ---------- read + validate the answer of one step ----------
@@ -225,30 +338,25 @@ private:
             if (!parseNumber(ui::text(height_), h) || h < 100 || h > 250) { err = "Please enter a height between 100 and 250 cm."; return false; }
             if (!parseNumber(ui::text(weight_), w) || w < 25 || w > 300) { err = "Please enter a weight between 25 and 300 kg."; return false; }
             out.age = (int)a; out.heightCm = h; out.weightKg = w;
-            int g = (int)SendMessage(gender_, CB_GETCURSEL, 0, 0);
-            const char* gs[4] = {"Not specified", "Female", "Male", "Other"};
-            out.gender = gs[g >= 0 && g < 4 ? g : 0];
+            out.gender = genderName(0);
+            for (int i = 0; i < 4; ++i) if (ui::isSelected(gender_[i])) out.gender = genderName(i);
             return true;
         }
         if (step == 4) {
             int n = 0;
-            for (int i = 0; i < 7; ++i) {
-                out.days[i] = SendMessage(dayChecks_[i], BM_GETCHECK, 0, 0) == BST_CHECKED;
-                if (out.days[i]) ++n;
-            }
+            for (int i = 0; i < 7; ++i) { out.days[i] = ui::isSelected(day_[i]); if (out.days[i]) ++n; }
             if (n == 0) { err = "Please choose at least one training day."; return false; }
-            int m = minutesFor((int)SendMessage(timeCombo_, CB_GETCURSEL, 0, 0));
+            int m = 0;
+            for (int i = 0; i < 4; ++i) if (ui::isSelected(time_[i])) m = minutesFor(i);
             if (m == 0) { err = "Please choose how much time you have per session."; return false; }
             out.sessionMinutes = m;
             return true;
         }
         std::string* f = field(out, step);
         if (f) {
-            const std::vector<std::string>& opts = options(step);
-            for (size_t i = 0; i < opts.size(); ++i)
-                if (SendMessage(radios_[i], BM_GETCHECK, 0, 0) == BST_CHECKED) { *f = opts[i]; return true; }
-            err = "Please select one option to continue.";
-            return false;
+            const std::vector<Opt>& opts = options(step);
+            if (selOpt_ < 0 || selOpt_ >= (int)opts.size()) { err = "Please select one option to continue."; return false; }
+            *f = opts[selOpt_].title;
         }
         return true;
     }
@@ -319,7 +427,7 @@ private:
     }
 
     void finish() {
-        if (!app.profile.isComplete()) { setErr("Some answers are missing - use 'Edit this section'."); return; }
+        if (!app.profile.isComplete()) { setErr("Some answers are missing - use the Edit links."); return; }
         saveDraft(true);
         app.makeRecommendation(true);
         app.goTo(PG_RESULT);

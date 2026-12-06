@@ -1,4 +1,4 @@
-// HomePage.h - dashboard after login
+// HomePage.h - dashboard: stat cards, weekly schedule strip, progress ring, recent plans
 #pragma once
 #include <cstdio>
 #include "Page.h"
@@ -6,105 +6,113 @@
 namespace ft {
 
 class HomePage : public Page {
-    HWND greeting_ = nullptr, sub_ = nullptr, startBtn_ = nullptr;
+    HWND startBtn_ = nullptr, planBtn_ = nullptr;
+    std::vector<std::vector<std::string>> recent_;  // newest first: {timestamp, id, name, ...}
+
+    static std::vector<std::string> split(const std::string& s) {
+        std::vector<std::string> out;
+        std::string cur;
+        for (char c : s) { if (c == '|') { out.push_back(cur); cur.clear(); } else cur += c; }
+        out.push_back(cur);
+        return out;
+    }
 
 public:
     using Page::Page;
-    const char* title() const override { return "Home"; }
 
     void create() override {
         HWND p = app.hwnd;
-        greeting_ = add(ui::label(p, "", 60, 100, 800, 44, app.fontHeading));
-        sub_ = add(ui::label(p, "", 60, 150, 800, 24, app.fontNormal, theme::MUTED));
-        startBtn_ = add(ui::button(p, ID_HOME_START, "Start fitness assessment", 60, 230, 340, 52, app.fontBig, true));
-        add(ui::button(p, ID_HOME_REC, "View my recommendation", 60, 300, 340, 52, app.fontBig, false));
-        add(ui::button(p, ID_HOME_TREE, "Decision tree visualizer", 60, 370, 340, 52, app.fontBig, false));
-        add(ui::button(p, ID_HOME_HIST, "Recommendation history", 60, 440, 340, 52, app.fontBig, false));
-        add(ui::button(p, ID_HOME_LOGOUT, "Log out", 60, 530, 160, 44, app.fontNormal, false));
+        startBtn_ = add(ui::button(p, ID_HOME_START, "Start fitness assessment", layout::CX + 24, 574, 250, 46, app.fontBold, ui::BTN_PRIMARY));
+        planBtn_ = add(ui::button(p, ID_HOME_PLAN, "View my plan", layout::CX + 290, 574, 190, 46, app.fontBold, ui::BTN_SECONDARY));
     }
 
     void onEnter() override {
-        ui::setLabel(greeting_, "Hi, " + app.user + "!", theme::TEXT);
-        std::string s;
         const char* btn = "Start fitness assessment";
-        if (app.profileComplete) { s = "Your fitness profile is ready."; btn = "Update fitness profile"; }
-        else if (app.savedStep > 0) { s = "You have an unfinished assessment - pick up where you left off."; btn = "Continue assessment"; }
-        else s = "Answer a few questions and we will find a workout plan that fits you.";
-        ui::setLabel(sub_, s, theme::MUTED);
+        if (app.profileComplete) btn = "Update fitness profile";
+        else if (app.savedStep > 0) btn = "Continue assessment";
         SetWindowTextA(startBtn_, btn);
-    }
+        ShowWindow(planBtn_, app.profileComplete ? SW_SHOW : SW_HIDE);
 
-    void onPaint(HDC dc, const RECT&) override {
-        struct Card { const char* title; std::string value; };
-        const UserProfile& p = app.profile;
-        Card cards[3] = {{"GOAL", app.profileComplete ? p.goal : "-"},
-                         {"LEVEL", app.profileComplete ? p.experience : "-"},
-                         {"TRAINING AT", app.profileComplete ? p.environment : "-"}};
-        for (int i = 0; i < 3; ++i) {
-            RECT r = {520 + i * 145, 230, 520 + i * 145 + 130, 360};
-            ui::fillRound(dc, r, 22, i == 0 ? theme::LIME : theme::PALE, theme::BORDER);
-            RECT t1 = {r.left + 14, r.top + 16, r.right - 8, r.top + 40};
-            RECT t2 = {r.left + 14, r.top + 50, r.right - 8, r.bottom - 10};
-            ui::drawText(dc, cards[i].title, t1, app.fontSmall, theme::MUTED, DT_LEFT | DT_SINGLELINE);
-            ui::drawText(dc, cards[i].value, t2, app.fontBig, theme::TEXT, DT_LEFT | DT_WORDBREAK);
-        }
-        if (app.profileComplete) {
-            RECT r = {520, 380, 940, 470};
-            ui::fillRound(dc, r, 22, theme::WHITE, theme::BORDER);
-            RECT t = {r.left + 18, r.top + 14, r.right - 14, r.bottom - 10};
-            char buf[160];
-            std::snprintf(buf, sizeof buf, "%d years  |  %.0f cm  |  %.0f kg\n%d training day(s) per week, ~%d min",
-                          p.age, p.heightCm, p.weightKg, p.dayCount(), p.sessionMinutes);
-            ui::drawText(dc, buf, t, app.fontNormal, theme::TEXT, DT_LEFT | DT_WORDBREAK);
-        }
+        recent_.clear();
+        std::vector<std::string> lines = storage::loadRecommendationHistory(app.user);
+        for (size_t i = lines.size(); i-- > 0 && recent_.size() < 3;) recent_.push_back(split(lines[i]));
     }
 
     bool onCommand(int id) override {
-        switch (id) {
-        case ID_HOME_START:
-            app.history.clear();
-            app.returnToReview = false;
-            app.onboardStep = app.profileComplete ? 0 : app.savedStep;
-            app.goTo(PG_ONBOARD);
-            return true;
-        case ID_HOME_REC:
-            if (!app.profileComplete) {
-                MessageBoxA(app.hwnd, "Please complete the fitness assessment first.", "FitTrack", MB_OK | MB_ICONINFORMATION);
-                return true;
-            }
-            app.makeRecommendation(false);
-            app.goTo(PG_RESULT);
-            return true;
-        case ID_HOME_TREE:
-            app.treeReturnPage = PG_HOME;
-            app.goTo(PG_TREE);
-            return true;
-        case ID_HOME_HIST: showHistory(); return true;
-        case ID_HOME_LOGOUT:
-            app.user.clear();
-            app.profile = UserProfile();
-            app.haveRec = false;
-            app.goTo(PG_LOGIN);
-            return true;
-        }
+        if (id == ID_HOME_START) { app.startAssessment(); return true; }
+        if (id == ID_HOME_PLAN) { app.openPlan(); return true; }
         return false;
     }
 
-private:
-    void showHistory() {
-        std::vector<std::string> lines = storage::loadRecommendationHistory(app.user);
-        if (lines.empty()) {
-            MessageBoxA(app.hwnd, "No recommendations yet.", "FitTrack", MB_OK | MB_ICONINFORMATION);
-            return;
+    void onPaint(HDC dc, const RECT&) override {
+        using namespace layout;
+        const UserProfile& p = app.profile;
+        bool done = app.profileComplete;
+
+        ui::drawLine(dc, "Hi, " + app.user + "!", CX, 22, app.fontHeading, theme::TEXT);
+        ui::drawLine(dc, done ? "Here is your fitness overview." : "Let's set up your fitness profile.", CX, 66, app.fontNormal, theme::MUTED);
+
+        // ---- row 1: stat cards ----
+        const char* caps[3] = {"GOAL", "LEVEL", "TRAINING AT"};
+        std::string vals[3] = {done ? p.goal : "-", done ? p.experience : "-", done ? p.environment : "-"};
+        for (int i = 0; i < 3; ++i) {
+            RECT r = {CX + i * 299, 108, CX + i * 299 + 279, 200};
+            if (i == 0) ui::fillRound(dc, r, 26, theme::LIME, theme::LIME);
+            else ui::card(dc, r);
+            ui::drawLine(dc, caps[i], r.left + 22, r.top + 16, app.fontSmall, i == 0 ? theme::HEADER : theme::MUTED);
+            RECT v = {r.left + 22, r.top + 40, r.right - 16, r.bottom - 8};
+            ui::drawText(dc, vals[i], v, app.fontTitle, theme::TEXT, DT_LEFT | DT_TOP | DT_SINGLELINE | DT_END_ELLIPSIS);
         }
-        std::string msg;
-        size_t start = lines.size() > 10 ? lines.size() - 10 : 0;
-        for (size_t i = lines.size(); i-- > start;) {  // newest first
-            std::string l = lines[i];
-            for (char& c : l) if (c == '|') c = '-';
-            msg += l + "\n";
+
+        // ---- row 2: weekly schedule + progress ring ----
+        RECT wk = {CX, 218, CX + 560, 404};
+        ui::card(dc, wk);
+        ui::drawLine(dc, "Weekly schedule", wk.left + 26, wk.top + 18, app.fontBold, theme::TEXT);
+        static const char* letters[7] = {"M", "T", "W", "T", "F", "S", "S"};
+        for (int i = 0; i < 7; ++i) {
+            int cx = wk.left + 60 + i * 73, cy = wk.top + 88;
+            bool on = done && p.days[i];
+            ui::badge(dc, cx, cy, 25, on ? theme::LIME_DARK : theme::PALE, letters[i], app.fontBold, on ? theme::WHITE : theme::MUTED);
         }
-        MessageBoxA(app.hwnd, msg.c_str(), "Recommendation history (newest first)", MB_OK);
+        std::string sum = done ? (str(p.dayCount()) + " training day(s) per week  |  about " + str(p.sessionMinutes) + " min per session")
+                               : "Finish the assessment to set up your week.";
+        ui::drawLine(dc, sum, wk.left + 26, wk.top + 138, app.fontNormal, theme::MUTED);
+
+        RECT rg = {CX + 580, 218, CX + 878, 404};
+        ui::card(dc, rg);
+        int pct = done ? 100 : (app.savedStep * 100) / 8;
+        ui::ring(dc, rg.left + 88, rg.top + 93, 54, 14, pct / 100.0, theme::PALE, theme::LIME_DARK);
+        RECT pc = {rg.left + 34, rg.top + 70, rg.left + 142, rg.top + 116};
+        ui::drawText(dc, str(pct) + "%", pc, app.fontTitle, theme::TEXT, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+        ui::drawLine(dc, "Assessment", rg.left + 168, rg.top + 66, app.fontBold, theme::TEXT);
+        ui::drawLine(dc, done ? "complete" : "in progress", rg.left + 168, rg.top + 90, app.fontNormal, theme::MUTED);
+
+        // ---- row 3: call to action + recent plans ----
+        RECT cta = {CX, 422, CX + 560, 640};
+        ui::fillRound(dc, cta, 26, theme::HEADER, theme::HEADER);
+        ui::circle(dc, cta.right - 30, cta.top + 20, 90, ui::mix(theme::HEADER, theme::LIME, 0.08), ui::mix(theme::HEADER, theme::LIME, 0.08));
+        ui::drawLine(dc, "YOUR FITNESS JOURNEY", cta.left + 26, cta.top + 24, app.fontSmall, theme::LIME);
+        const char* head = done ? "Your plan is ready" : (app.savedStep > 0 ? "Finish your assessment" : "Let's build your plan");
+        ui::drawLine(dc, head, cta.left + 26, cta.top + 52, app.fontHeading, theme::WHITE);
+        RECT sub = {cta.left + 26, cta.top + 104, cta.right - 120, cta.top + 140};
+        ui::drawWrapped(dc, done ? "Update your answers any time and we will find a new plan."
+                                 : "Answer 8 quick questions and our decision tree picks a plan for you.",
+                        sub, app.fontNormal, theme::SOFT_WHITE);
+
+        RECT rc = {CX + 580, 422, CX + 878, 640};
+        ui::card(dc, rc);
+        ui::drawLine(dc, "Recent plans", rc.left + 24, rc.top + 18, app.fontBold, theme::TEXT);
+        if (recent_.empty()) {
+            ui::drawLine(dc, "No plans yet.", rc.left + 24, rc.top + 60, app.fontNormal, theme::MUTED);
+        }
+        for (size_t i = 0; i < recent_.size(); ++i) {
+            int y = rc.top + 56 + (int)i * 52;
+            const std::vector<std::string>& f = recent_[i];
+            ui::badge(dc, rc.left + 38, y + 20, 16, i == 0 ? theme::LIME : theme::PALE, str((int)i + 1), app.fontSmall, theme::HEADER);
+            RECT n = {rc.left + 66, y, rc.right - 14, y + 20};
+            ui::drawText(dc, f.size() > 2 ? f[2] : "", n, app.fontBold, theme::TEXT, DT_LEFT | DT_SINGLELINE | DT_END_ELLIPSIS);
+            ui::drawLine(dc, f.empty() ? "" : f[0], rc.left + 66, y + 22, app.fontCaption, theme::MUTED);
+        }
     }
 };
 

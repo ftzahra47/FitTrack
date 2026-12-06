@@ -3,6 +3,7 @@
 #include <windows.h>
 #include <map>
 #include <string>
+#include <vector>
 #include "../core/AssessmentHistory.h"
 #include "../core/DecisionTree.h"
 #include "../core/Models.h"
@@ -17,7 +18,12 @@ enum PageId { PG_LOGIN = 0, PG_HOME, PG_ONBOARD, PG_RESULT, PG_TREE, PG_COUNT };
 
 struct App {
     HWND hwnd = nullptr;
-    HFONT fontNormal = nullptr, fontSmall = nullptr, fontHeading = nullptr, fontTitle = nullptr, fontBig = nullptr;
+    HFONT fontCaption = nullptr, fontSmall = nullptr, fontNormal = nullptr, fontBold = nullptr, fontBig = nullptr,
+          fontInput = nullptr, fontTitle = nullptr, fontHeading = nullptr, fontHuge = nullptr;
+
+    // sidebar controls (shown on every page except login)
+    HWND nav[4] = {};
+    std::vector<HWND> chrome;
 
     // session
     std::string user;
@@ -32,15 +38,20 @@ struct App {
     Recommendation rec;
     bool haveRec = false;
 
-    // onboarding / navigation state
+    // onboarding state
     int onboardStep = 0;
     bool returnToReview = false;
-    int treeReturnPage = PG_HOME;
 
     Page* pages[PG_COUNT] = {};
     int current = -1;
 
-    void goTo(int page);  // defined in Page.h
+    // navigation (defined in Page.h)
+    void goTo(int page);
+    void refresh();
+    void startAssessment();
+    void openPlan();
+    void openTree();
+    void logout();
 
     void makeRecommendation(bool save) {
         rec = buildRecommendation(tree, templates, profile);
