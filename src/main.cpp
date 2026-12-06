@@ -6,18 +6,20 @@
 #endif
 #include <string>
 
-#include "gui/App.h"
-#include "gui/HomePage.h"
-#include "gui/LoginPage.h"
-#include "gui/OnboardingPage.h"
-#include "gui/Page.h"
-#include "gui/ResultPage.h"
-#include "gui/TreePage.h"
+#include "member1/gui/App.h"
+#include "member1/gui/HomePage.h"
+#include "member1/gui/LoginPage.h"
+#include "member1/gui/OnboardingPage.h"
+#include "member1/gui/Page.h"
+#include "member1/gui/ResultPage.h"
+#include "member1/gui/TreePage.h"
 
 using namespace ft;
 
 static App* g_app = nullptr;
 static HBRUSH g_whiteBrush = nullptr;
+static HDC g_backDC = nullptr;      // copy of the last painted page (without buttons)
+static HBITMAP g_backBmp = nullptr;
 
 static HFONT makeFont(int height, bool bold) {
     return CreateFontA(height, 0, 0, 0, bold ? FW_BOLD : FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
@@ -62,6 +64,12 @@ static void paintWindow(HWND hwnd) {
         page->onPaint(mem, rc);
     }
 
+    if (!g_backDC) {
+        g_backDC = CreateCompatibleDC(hdc);
+        g_backBmp = CreateCompatibleBitmap(hdc, rc.right, rc.bottom);
+        SelectObject(g_backDC, g_backBmp);
+    }
+    BitBlt(g_backDC, 0, 0, rc.right, rc.bottom, mem, 0, 0, SRCCOPY);
     BitBlt(hdc, 0, 0, rc.right, rc.bottom, mem, 0, 0, SRCCOPY);
     SelectObject(mem, oldBmp);
     DeleteObject(bmp);
@@ -83,6 +91,13 @@ static void drawButton(DRAWITEMSTRUCT* d) {
     GetWindowTextA(hw, buf, sizeof buf);
     std::string label = buf;
     HFONT font = (HFONT)SendMessage(hw, WM_GETFONT, 0, 0);
+
+    // paint what is behind the button first, so rounded corners show the real background
+    if (g_backDC) {
+        POINT pt = {0, 0};
+        MapWindowPoints(hw, g_app->hwnd, &pt, 1);
+        BitBlt(dc, r.left, r.top, w, h, g_backDC, pt.x, pt.y, SRCCOPY);
+    }
 
     switch (kind) {
     case ui::BTN_NAV: {  // sidebar item

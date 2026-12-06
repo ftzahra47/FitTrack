@@ -8,19 +8,19 @@ recommends a workout plan and explains the path it took. Answers can be undone /
 
 | Feature | File |
 |---|---|
-| Data models (profile, template) | `src/core/Models.h` |
-| Stack (linked list, from scratch) | `src/core/Stack.h` |
-| Undo / redo of answers (2 stacks) | `src/core/AssessmentHistory.h` |
-| Decision tree: build, insert / search / modify / remove rules, traversal with backtracking | `src/core/DecisionTree.h/.cpp` |
-| Recommendation + reason + personalisation notes | `src/core/Recommender.h/.cpp` |
-| File storage (accounts, profiles, templates, rules, history) | `src/storage/FileStorage.h/.cpp` |
-| Window, painting, buttons, navigation | `src/main.cpp` |
-| Colours / widget helpers / shared state | `src/gui/Theme.h`, `Widgets.h`, `App.h`, `Page.h`, `Ids.h` |
-| Login + registration screen | `src/gui/LoginPage.h` |
-| Home dashboard | `src/gui/HomePage.h` |
-| 8-step onboarding (undo / redo / restart / save & continue / review) | `src/gui/OnboardingPage.h` |
-| Recommendation screen (plan, reason, path, regenerate) | `src/gui/ResultPage.h` |
-| Decision tree visualizer (highlighted path) | `src/gui/TreePage.h` |
+| Data models (profile, template) | `src/member1/core/Models.h` |
+| Stack (linked list, from scratch) | `src/member1/core/Stack.h` |
+| Undo / redo of answers (2 stacks) | `src/member1/core/AssessmentHistory.h` |
+| Decision tree: build, insert / search / modify / remove rules, traversal with backtracking | `src/member1/core/DecisionTree.h/.cpp` |
+| Recommendation + reason + personalisation notes | `src/member1/core/Recommender.h/.cpp` |
+| File storage (accounts, profiles, templates, rules, history) | `src/member1/storage/FileStorage.h/.cpp` |
+| Window, sidebar, painting, button styles, navigation | `src/main.cpp` |
+| Colours / widget helpers / shared state | `src/member1/gui/Theme.h`, `Widgets.h`, `App.h`, `Page.h`, `Ids.h` |
+| Login + registration (split-screen) | `src/member1/gui/LoginPage.h` |
+| Home dashboard (stat cards, weekly strip, progress ring, recent plans) | `src/member1/gui/HomePage.h` |
+| 8-step onboarding with step tracker and option cards (undo / redo / restart / save & continue / review) | `src/member1/gui/OnboardingPage.h` |
+| Recommendation screen (plan, reason, path, regenerate) | `src/member1/gui/ResultPage.h` |
+| Decision tree visualizer (highlighted path) | `src/member1/gui/TreePage.h` |
 | Workout plans (editable) | `data/workout_templates.txt` |
 | Decision rules (editable) | `data/decision_rules.txt` |
 

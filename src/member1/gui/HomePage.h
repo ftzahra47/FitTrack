@@ -90,7 +90,9 @@ public:
         // ---- row 3: call to action + recent plans ----
         RECT cta = {CX, 422, CX + 560, 640};
         ui::fillRound(dc, cta, 26, theme::HEADER, theme::HEADER);
+        int clip = ui::beginClip(dc, cta, 26);  // keep the decoration inside the card
         ui::circle(dc, cta.right - 30, cta.top + 20, 90, ui::mix(theme::HEADER, theme::LIME, 0.08), ui::mix(theme::HEADER, theme::LIME, 0.08));
+        ui::endClip(dc, clip);
         ui::drawLine(dc, "YOUR FITNESS JOURNEY", cta.left + 26, cta.top + 24, app.fontSmall, theme::LIME);
         const char* head = done ? "Your plan is ready" : (app.savedStep > 0 ? "Finish your assessment" : "Let's build your plan");
         ui::drawLine(dc, head, cta.left + 26, cta.top + 52, app.fontHeading, theme::WHITE);

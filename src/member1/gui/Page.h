@@ -43,6 +43,7 @@ inline void App::goTo(int page) {
     pages[page]->show(true);
     pages[page]->onEnter();
     refresh();
+    refresh();  // second pass: buttons now draw over the freshly painted page
 }
 
 inline void App::startAssessment() {

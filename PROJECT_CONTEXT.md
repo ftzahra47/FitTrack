@@ -5,12 +5,12 @@ University DSA project "FitTrack" (C++17, Win32 GUI, text files instead of SQLit
 Windows only, build with MinGW g++ via `build.bat` (see README.md). Keep it simple.
 
 ## Done: Member 1 (Intelligent Fitness Recommendation Manager)
-- Decision Tree from scratch (`src/core/DecisionTree.*`), rules in `data/decision_rules.txt`,
+- Decision Tree from scratch (`src/member1/core/DecisionTree.*`), rules in `data/decision_rules.txt`,
   insert / search / modify / remove rules, traversal with wildcard + backtracking, path output.
 - Stack from scratch (`Stack.h`) used twice in `AssessmentHistory.h` (undo + redo).
 - Recommender (reason + personalisation notes), file storage (accounts, profiles, history).
-- GUI (Win32, owner-drawn lime/green theme): Login/Register, Home, 8-step onboarding, Recommendation,
-  Decision-Tree visualizer. Pages are classes derived from `Page` (src/gui/*.h); shared state is `App`.
+- GUI (Win32 + GDI, modern card UI: dark-green sidebar, lime accents, rounded cards, option cards, step tracker, progress ring): Login/Register, Home, 8-step onboarding, Recommendation,
+  Decision-Tree visualizer. Pages are classes derived from `Page` (src/member1/gui/*.h); shared state is `App`. Pages draw ALL their text and cards in `onPaint()` (no label controls) and only create buttons/edit boxes. Button looks (primary, secondary, nav, card, chip, link) are chosen with `ui::BTN_*` and painted in `main.cpp drawButton`. Sidebar buttons live in `App::chrome`.
   Add a new screen = new `XxxPage.h`, a `PG_XXX` entry in `App.h`, control ids in `Ids.h`,
   create it in `main.cpp` WinMain.
 - Verified: compiles warning-free; core logic and storage tested. GUI was not run on a real Windows

@@ -23,15 +23,8 @@ inline HWND edit(HWND parent, int id, int x, int y, int w, int h, HFONT font, bo
     return c;
 }
 
-// Clip pill / card buttons to rounded corners
-inline void roundRegion(HWND h) {
-    int kind = (int)GetWindowLongPtr(h, GWLP_USERDATA);
-    if (kind != BTN_PRIMARY && kind != BTN_SECONDARY && kind != BTN_CARD && kind != BTN_CHIP) return;
-    RECT r;
-    GetClientRect(h, &r);
-    int radius = (kind == BTN_CARD) ? 24 : r.bottom;
-    SetWindowRgn(h, CreateRoundRectRgn(0, 0, r.right + 1, r.bottom + 1, radius, radius), TRUE);
-}
+// (Rounded corners are painted in main.cpp drawButton using the page backdrop - no window regions.)
+inline void roundRegion(HWND) {}
 
 inline HWND button(HWND parent, int id, const char* label, int x, int y, int w, int h, HFONT font, int kind) {
     HWND c = CreateWindowExA(0, "BUTTON", label, WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_OWNERDRAW, x, y, w, h,
@@ -82,6 +75,16 @@ inline void gradientV(HDC dc, RECT r, COLORREF top, COLORREF bottom) {
         fillSolid(dc, s, mix(top, bottom, (double)y / (h > 0 ? h : 1)));
     }
 }
+
+// Clip drawing to a rounded rectangle (so decorations cannot spill outside a card). Pair with endClip.
+inline int beginClip(HDC dc, RECT r, int radius) {
+    int saved = SaveDC(dc);
+    HRGN rg = CreateRoundRectRgn(r.left, r.top, r.right + 1, r.bottom + 1, radius, radius);
+    SelectClipRgn(dc, rg);
+    DeleteObject(rg);
+    return saved;
+}
+inline void endClip(HDC dc, int saved) { RestoreDC(dc, saved); }
 
 inline void fillRound(HDC dc, RECT r, int radius, COLORREF fill, COLORREF border, int borderWidth = 1) {
     HBRUSH b = CreateSolidBrush(fill);

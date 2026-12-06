@@ -44,7 +44,9 @@ public:
         // ---- hero ----
         RECT hero = {CX, 20, RIGHT, 150};
         ui::fillRound(dc, hero, 28, theme::HEADER, theme::HEADER);
+        int clip = ui::beginClip(dc, hero, 28);  // keep the decoration inside the card
         ui::circle(dc, hero.right - 20, hero.top - 10, 100, ui::mix(theme::HEADER, theme::LIME, 0.07), ui::mix(theme::HEADER, theme::LIME, 0.07));
+        ui::endClip(dc, clip);
         ui::drawLine(dc, "RECOMMENDED FOR YOU", hero.left + 28, hero.top + 16, app.fontSmall, theme::LIME);
         RECT nm = {hero.left + 28, hero.top + 38, hero.right - 280, hero.top + 78};
         ui::drawText(dc, r.plan.name, nm, app.fontHeading, theme::WHITE, DT_LEFT | DT_SINGLELINE | DT_END_ELLIPSIS);
